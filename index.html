@@ -20,7 +20,7 @@ section{background:var(--card);border-radius:14px;padding:14px;margin-top:12px}
 .pie{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 #donut{width:170px;height:170px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52px,#000 53px);mask:radial-gradient(circle,#0000 52px,#000 53px)}
 #leg{flex:1;min-width:200px;columns:2;font-size:13px}#leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
-.c{border-top:1px solid var(--line);padding:10px 0}.c .row>strong{flex:1 1 150px}.c input{width:100px}select.k{padding:7px 4px}
+.c{border-top:1px solid var(--line);padding:10px 0}.c .row>strong{flex:1 1 150px}.c input{width:100px}.dm{position:relative;order:4}.dm summary{list-style:none;cursor:pointer;font-size:22px;padding:0 10px}.dm summary::-webkit-details-marker{display:none}.dm button{position:absolute;right:0;top:100%;z-index:5;white-space:nowrap;box-shadow:0 6px 18px #0004}.c>.row>label{order:2}.c>.row>select{order:3}select.k{padding:7px 4px}
 .bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:7px 0 4px}.bar i{display:block;height:100%;background:var(--sea)}
 .s .bar i{background:var(--gold)}.red{color:var(--red)!important}
 #msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px;border-radius:10px;display:none;text-align:center}
@@ -31,6 +31,8 @@ section{background:var(--card);border-radius:14px;padding:14px;margin-top:12px}
 <script>
 const CATS=['Оренда + комунальні','Телефон + інтернет','Вода','Харчування','Підписка iCloud','Підписка CapCut','Підписка Claude','Figma','Подорожі','Заходи та заклади (кружки, танці, плавання)','Спорт','Покупки','Гульки','Кафе','Інвестиції','Відкладення','Кредитний борг','Спорт інвентар'];
 const SAVE=['Подорожі','Інвестиції','Відкладення','Спорт інвентар'];
+const isSav=c=>(S.save||SAVE).includes(c),txS=t=>t.s??isSav(t.c);
+let TAB='all';
 const PER={week:'Тиждень',month:'Місяць',quarter:'Квартал',year:'Рік'};
 const SYM={EUR:'€',USD:'$',UAH:'₴'},NBU={USD:44.9557,EUR:48.0318,d:'25.12.2026'};
 const $=s=>document.querySelector(s),r=x=>Math.round(x*100)/100;
@@ -57,9 +59,9 @@ function M(){if(S.months[cur])return S.months[cur];if(!D[cur]){const p=Object.ke
 D[cur]={inc:o?o.inc.map(i=>({...i})):[{n:'Основний дохід',a:0}],lim:o?{...o.lim}:{},lk:o?{...o.lk}:{},tx:[]}}return D[cur]}
 const lk=c=>(M().lk||{})[c]||'EUR';
 const all=()=>Object.entries(S.months).flatMap(([mk,m])=>m.tx.map((t,i)=>{const [d,mm]=String(t.d||'').split('.');return{...t,mk,i,iso:t.iso||mk+'-'+(mm===mk.slice(5)?d:'01')}}));
-const isOut=t=>SAVE.includes(t.c)&&t.o==='out';
-const bal=(c,to,upTo='9999')=>{const a=all().filter(t=>t.c===c&&t.iso<=upTo);return r(sum(a.filter(t=>!isOut(t)),to)-sum(a.filter(isOut),to))};
-const used=(c,to=lk(c))=>sum(M().tx.filter(t=>t.c===c&&!isOut(t)),to);
+const isOut=t=>txS(t)&&t.o==='out';
+const bal=(c,to,upTo='9999')=>{const a=all().filter(t=>t.c===c&&txS(t)&&t.iso<=upTo);return r(sum(a.filter(t=>!isOut(t)),to)-sum(a.filter(isOut),to))};
+const used=(c,to=lk(c))=>sum(M().tx.filter(t=>t.c===c&&txS(t)===isSav(c)&&!isOut(t)),to);
 const total=()=>sum(M().inc),alloc=skip=>r(S.cats.reduce((s,c)=>s+(c===skip?0:conv(M().lim[c]||0,lk(c),V())),0));
 function range(){const d=new Date(day+'T12:00'),y=d.getFullYear(),m=d.getMonth(),p=P();
 if(p==='week'){const a=new Date(d);a.setDate(d.getDate()-(d.getDay()+6)%7);const b=new Date(a);b.setDate(a.getDate()+6);return[iso(a),iso(b)]}
@@ -75,27 +77,31 @@ const sel=(attr,o,v,label)=>`<select class="k" ${attr} aria-label="${label}">${O
 function render(){
 const m=M(),focus=document.activeElement&&document.activeElement.id,[a,b]=range(),per=P(),word=PER[per].toLowerCase();
 const tx=all().filter(t=>t.iso>=a&&t.iso<=b).sort((x,y)=>y.iso.localeCompare(x.iso));
-const exp=S.cats.filter(c=>!SAVE.includes(c)),sav=S.cats.filter(c=>SAVE.includes(c));
+const exp=S.cats.filter(c=>!isSav(c)),sav=S.cats.filter(c=>isSav(c));
 const inc=r(months().reduce((s,x)=>s+sum(x.inc),0)*factor()),pe=r(exp.reduce((s,c)=>s+plan(c),0)),ps=r(sav.reduce((s,c)=>s+plan(c),0));
-const spent=sum(tx.filter(t=>!SAVE.includes(t.c))),dep=sum(tx.filter(t=>SAVE.includes(t.c)&&!isOut(t))),wd=sum(tx.filter(isOut)),free=r(inc-pe-ps);
+const spent=sum(tx.filter(t=>!txS(t))),dep=sum(tx.filter(t=>txS(t)&&!isOut(t))),wd=sum(tx.filter(isOut)),free=r(inc-pe-ps);
 let at=0;const col=i=>`hsl(${(i*47+185)%360} 55% 50%)`,base=Math.max(inc,pe+ps)||1,parts=[],leg=[];
 S.cats.forEach((c,i)=>{const v=plan(c);if(!v)return;parts.push(`${col(i)} ${at}% ${at+=v/base*100}%`);leg.push(`<div><i style="background:${col(i)}"></i>${esc(c)}: ${Math.round(v/base*100)}%</div>`)});
 parts.push(`var(--line) ${at}% 100%`);
-const card=c=>{const i=S.cats.indexOf(c),s_=SAVE.includes(c),p=plan(c),mine=tx.filter(t=>t.c===c),u=sum(mine.filter(t=>!isOut(t))),left=r(p-u),out=sum(mine.filter(isOut));
-return`<div class="c ${s_?'s':''}"><div class="row"><strong>${esc(c)}</strong><label class="m">${s_?'Поповнювати щомісяця':'Ліміт на місяць'} <input id="l${i}" data-lim="${i}" value="${m.lim[c]||''}" placeholder="0" inputmode="decimal"></label>${sel(`id="k${i}" data-k="${i}"`,SYM,lk(c),'Валюта')}</div>
+const card=c=>{const i=S.cats.indexOf(c),s_=isSav(c),p=plan(c),mine=tx.filter(t=>t.c===c&&txS(t)===s_),u=sum(mine.filter(t=>!isOut(t))),left=r(p-u),out=sum(mine.filter(isOut));
+return`<div class="c ${s_?'s':''}"><div class="row"><strong>${esc(c)}</strong><details class="dm"><summary aria-label="Меню статті">⋮</summary><button data-move="${i}">${s_?'Перенести у витрати':'Перенести в накопичення'}</button></details><label class="m">${s_?'Поповнювати щомісяця':'Ліміт на місяць'} <input id="l${i}" data-lim="${i}" value="${m.lim[c]||''}" placeholder="0" inputmode="decimal"></label>${sel(`id="k${i}" data-k="${i}"`,SYM,lk(c),'Валюта')}</div>
 ${s_?`<div style="margin-top:8px">Накопичено: <b class="n" style="font-size:19px">${show(bal(c,V(),b))}</b></div><div class="row" style="margin-top:8px"><input id="a${i}" placeholder="Сума" inputmode="decimal" aria-label="Сума поповнення або зняття">${sel(`id="c${i}" data-cur="${i}"`,SYM,CK[c]||lk(c),'Валюта суми')}<button class="p" data-put="${i}">Покласти</button><button data-take="${i}">Зняти</button></div>`:''}<div class="bar"><i style="width:${p?Math.min(100,u/p*100):0}%"></i></div>
 <small class="${left<0&&!s_?'red':'m'}">${s_?`Поповнено ${show(u)} з ${show(p)}, знято ${show(out)}`:`Витрачено ${show(u)} з ${show(p)}, залишок ${show(left)}`}</small></div>`};
+if(!exp.includes(pick))pick=exp[0];
 $('#app').innerHTML=`<p class="m">${nice(a)} – ${nice(b)}${per==='week'?'. Дохід і план за тиждень пораховані пропорційно місяцю.':per==='month'?'':'. Дохід і план: заповнені місяці ('+months().length+').'}</p>
 <div class="w">${[['Дохід',inc],['Вільно до розподілу',free],['Витрачено',spent],['Залишок лімітів',r(pe-spent)],['Поповнено накопичення',dep],['Знято з накопичень',wd],['Накопичено всього',r(sav.reduce((s,c)=>s+bal(c,V(),b),0))],['Залишок грошей',r(inc-spent-dep)]].map(([n,v])=>`<div><small>${n}</small><b class="n ${v<0?'red':''}">${show(v)}</b></div>`).join('')}</div>
 <section><h2>Розподіл доходу: ${word}</h2><div class="pie"><div id="donut" style="background:conic-gradient(${parts})"></div><div id="leg">${leg.join('')||'<span class="m">Впишіть ліміти, і тут з’явиться діаграма.</span>'}</div></div></section>
 <section><h2>Доходи за місяць</h2>${m.inc.map((x,i)=>`<div class="row" style="margin-bottom:6px"><input id="in${i}" data-in="${i}" value="${esc(x.n)}" style="flex:1" aria-label="Джерело"><input id="ia${i}" data-ia="${i}" value="${x.a||''}" placeholder="0" inputmode="decimal" style="width:110px" aria-label="Сума">${sel(`id="ik${i}" data-ik="${i}"`,SYM,x.k||'EUR','Валюта')}<button data-del-inc="${i}" aria-label="Прибрати дохід">✕</button></div>`).join('')}<button data-add-inc>Додати дохід</button></section>
-<section><h2>Нова витрата</h2><div class="row">${sel('id="tc" style="flex:1 1 180px"',Object.fromEntries(exp.map(c=>[c,c])),pick,'Стаття')}<input id="ta" placeholder="Сума" inputmode="decimal" style="width:110px">${sel('id="tk"',SYM,tk,'Валюта')}<input type="date" id="td" value="${day}" aria-label="Дата"><input id="tn" placeholder="Нотатка" style="flex:1 1 120px"><button class="p" data-add-tx>Записати</button></div></section>
-<section><h2>Щомісячні витрати</h2>${exp.map(card).join('')}<div class="row"><input id="nc" placeholder="Нова стаття витрат" style="flex:1"><button data-add-cat>Додати статтю</button></div></section>
-<section><h2>Накопичення</h2>${sav.map(card).join('')}</section>
-<section><h2>Записи: ${word}</h2>${tx.map(x=>`<div class="row c"><span style="flex:1">${nice(x.iso)} ${esc(x.c)}${SAVE.includes(x.c)?(isOut(x)?' (зняття)':' (поповнення)'):''} <span class="m">${esc(x.note||'')}</span></span><strong>${fmt(x.a,x.k||'EUR')}</strong><button data-del-tx="${x.mk}:${x.i}" aria-label="Видалити запис">✕</button></div>`).join('')||'<p class="m">Поки що записів немає.</p>'}</section>
+<div class="row" style="margin-top:12px">${[['all','Всі'],['exp','Витрати'],['sav','Накопичення']].map(([k,n])=>`<button data-tab="${k}" class="${TAB===k?'p':''}" aria-pressed="${TAB===k}">${n}</button>`).join('')}</div>
+<section><h2>Нова стаття</h2><div class="row"><input id="nc" placeholder="Назва статті" style="flex:1"><select id="nt" aria-label="Тип статті"><option value="exp">Витрата</option><option value="sav">Накопичення</option></select><button data-add-cat>Додати статтю</button></div></section>
+<section ${TAB==='sav'?'hidden':''}><h2>Нова витрата</h2><div class="row">${sel('id="tc" style="flex:1 1 180px"',Object.fromEntries(exp.map(c=>[c,c])),pick,'Стаття')}<input id="ta" placeholder="Сума" inputmode="decimal" style="width:110px">${sel('id="tk"',SYM,tk,'Валюта')}<input type="date" id="td" value="${day}" aria-label="Дата"><input id="tn" placeholder="Нотатка" style="flex:1 1 120px"><button class="p" data-add-tx>Записати</button></div></section>
+<section ${TAB==='sav'?'hidden':''}><h2>Щомісячні витрати</h2>${exp.map(card).join('')}</section>
+<section ${TAB==='exp'?'hidden':''}><h2>Накопичення</h2>${sav.map(card).join('')}</section>
+<section><h2>Записи: ${word}</h2>${tx.filter(x=>TAB==='all'||txS(x)===(TAB==='sav')).map(x=>`<div class="row c"><span style="flex:1">${nice(x.iso)} ${esc(x.c)}${txS(x)?(isOut(x)?' (зняття)':' (поповнення)'):''} <span class="m">${esc(x.note||'')}</span></span><strong>${fmt(x.a,x.k||'EUR')}</strong><button data-del-tx="${x.mk}:${x.i}" aria-label="Видалити запис">✕</button></div>`).join('')||'<p class="m">Поки що записів немає.</p>'}</section>
 <section><h2>Курс валют</h2><div class="row">${['USD','EUR'].map(k=>`<label>1 ${SYM[k]} = <input id="r${k}" data-r="${k}" value="${rate(k)}" inputmode="decimal" style="width:100px"> ₴</label>`).join('')}</div><p class="m">${AUTO?'Оновлено автоматично: курс '+AUTO.src+' на '+esc(AUTO.d)+'.':'Не оновлено зараз. Використовується курс від '+esc((S.rt||NBU).d)+'.'}</p></section>`;
 $('#view').value=V();$('#per').value=per;$('#day').value=day;
 if(focus){const e=document.getElementById(focus);if(e)e.focus()}}
+document.addEventListener('click',e=>{document.querySelectorAll('.dm[open]').forEach(x=>{if(!x.contains(e.target))x.open=false})});
 document.addEventListener('change',e=>{const id=e.target.id,d=e.target.dataset,v=e.target.value,m=M();
 if(id==='day'){if(v){day=v;cur=v.slice(0,7);D={};render()}return}
 if(id==='tc'){pick=v;tk=lk(v);render();return}
@@ -116,14 +122,20 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
 if('addInc' in d)m.inc.push({n:'Новий дохід',a:0});
 else if('delInc' in d)m.inc.splice(d.delInc,1);
 else if('delTx' in d){const [mk,i]=d.delTx.split(':'),x=S.months[mk].tx[i];
-if(SAVE.includes(x.c)&&x.o!=='out'&&bal(x.c,x.k||'EUR')<x.a-.01)return toast('Ці гроші вже зняті. Спершу видаліть зняття');
+if(x.s===true&&!isSav(x.c))return toast('Статтю перенесено у витрати. Поверніть її в накопичення, щоб видалити цей запис');
+if(txS(x)&&x.o!=='out'&&bal(x.c,x.k||'EUR')<x.a-.01)return toast('Ці гроші вже зняті. Спершу видаліть зняття');
 S.months[mk].tx.splice(i,1);return done()}
-else if('addCat' in d){const n=$('#nc').value.trim();if(!n||S.cats.includes(n))return toast('Впишіть нову унікальну назву');S.cats=[...S.cats,n];return done()}
+else if('tab' in d){TAB=d.tab;return render()}
+else if('move' in d){const c=S.cats[d.move],was=isSav(c);
+if(was&&bal(c,'EUR')>.009)return toast('Спершу зніміть накопичене з цієї статті, а потім переносьте');
+for(const mo of Object.values(S.months))for(const x of mo.tx)if(x.c===c&&x.s==null)x.s=was;
+S.save=was?(S.save||SAVE).filter(n=>n!==c):[...(S.save||SAVE),c];toast(was?'Перенесено у витрати':'Перенесено в накопичення');return done()}
+else if('addCat' in d){const n=$('#nc').value.trim();if(!n||S.cats.includes(n))return toast('Впишіть нову унікальну назву');S.cats=[...S.cats,n];if($('#nt').value==='sav')S.save=[...(S.save||SAVE),n];return done()}
 else if('addTx' in d||'put' in d||'take' in d){const i=d.put??d.take,card=i!=null,c=card?S.cats[i]:$('#tc').value,a=num($(card?'#a'+i:'#ta').value),k=$(card?'#c'+i:'#tk').value,o='take' in d?'out':'in',when=card?day:$('#td').value,note=card?'':$('#tn').value.trim();
 if(!a)return toast('Введіть суму більше нуля');if(!when)return toast('Виберіть дату');
 const was=[day,cur];day=when;cur=when.slice(0,7);m=M();
 const L=lk(c),left=o==='out'?Math.min(bal(c,L,when),bal(c,L)):r((m.lim[c]||0)-used(c));
-if((o==='out'||!SAVE.includes(c))&&conv(a,k,L)>left+.01){[day,cur]=was;return toast(left>0?(o==='out'?'Накопичено лише ':'Понад ліміт. Залишилось ')+fmt(left,L):o==='out'?'На цю дату нема з чого знімати':'Немає залишку. Спершу задайте суму для статті на той місяць')}
+if((o==='out'||!isSav(c))&&conv(a,k,L)>left+.01){[day,cur]=was;return toast(left>0?(o==='out'?'Накопичено лише ':'Понад ліміт. Залишилось ')+fmt(left,L):o==='out'?'На цю дату нема з чого знімати':'Немає залишку. Спершу задайте суму для статті на той місяць')}
 m.tx.push({c,a,k,o,iso:when,note});toast('Записано: '+fmt(a,k))}
 else return;
 done(1)});
