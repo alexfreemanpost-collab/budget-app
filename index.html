@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мій бюджет</title>
+<meta name="claude:search" content="Місячний планувальник бюджету: доходи, ліміти за статтями, відмітки витрат і накопичень. Є віджети залишків та кругова діаграма.">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef4f5;--card:#fff;--ink:#10303a;--mute:#5b7580;--line:#d3e1e4;--sea:#087f89;--gold:#a87b08;--red:#c23b2a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1d23;--card:#132a32;--ink:#e6f1f3;--mute:#93aeb7;--line:#27444e;--sea:#3fc0c9;--gold:#e0b64a;--red:#ff8170;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1d23;--card:#132a32;--ink:#e6f1f3;--mute:#93aeb7;--line:#27444e;--sea:#3fc0c9;--gold:#e0b64a;--red:#ff8170;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}
+h1,h2,b.n{font-family:Unbounded,Onest,sans-serif}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+button{cursor:pointer}button.p{background:var(--sea);border-color:var(--sea);color:var(--bg);font-weight:600}
+header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+section{background:var(--card);border-radius:14px;padding:14px;margin-top:12px}
+.w{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.w div{background:var(--card);border-radius:14px;padding:12px}.w small,.m{color:var(--mute)}.w b{display:block;font-size:19px}
+.pie{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+#donut{width:170px;height:170px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52px,#000 53px);mask:radial-gradient(circle,#0000 52px,#000 53px)}
+#leg{flex:1;min-width:200px;columns:2;font-size:13px}#leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.c{border-top:1px solid var(--line);padding:10px 0}.c .row>strong{flex:1 1 150px}.c input{width:100px}select.k{padding:7px 4px}
+.bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:7px 0 4px}.bar i{display:block;height:100%;background:var(--sea)}
+.s .bar i{background:var(--gold)}.red{color:var(--red)!important}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px;border-radius:10px;display:none;text-align:center}
+</style></head><body><main>
+<header><h1>Мій бюджет</h1><div class="row"><label>Показувати в <select id="view"><option value="EUR">€ Євро</option><option value="USD">$ Долар</option><option value="UAH">₴ Гривня</option></select></label><label>Період <select id="per"><option value="week">Тиждень</option><option value="month">Місяць</option><option value="quarter">Квартал</option><option value="year">Рік</option></select></label><input type="date" id="day" aria-label="Дата періоду"></div></header>
+<div id="app"><p class="m">Завантажую дані…</p></div>
+<p class="m" id="status"></p></main><div id="msg" role="status"></div>
+<script>
+const CATS=['Оренда + комунальні','Телефон + інтернет','Вода','Харчування','Підписка iCloud','Підписка CapCut','Підписка Claude','Figma','Подорожі','Заходи та заклади (кружки, танці, плавання)','Спорт','Покупки','Гульки','Кафе','Інвестиції','Відкладення','Кредитний борг','Спорт інвентар'];
+const SAVE=['Подорожі','Інвестиції','Відкладення','Спорт інвентар'];
+const PER={week:'Тиждень',month:'Місяць',quarter:'Квартал',year:'Рік'};
+const SYM={EUR:'€',USD:'$',UAH:'₴'},NBU={USD:44.9557,EUR:48.0318,d:'25.12.2026'};
+const $=s=>document.querySelector(s),r=x=>Math.round(x*100)/100;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>{const n=Number(String(v).replace(/\s/g,'').replace(',','.'));return isFinite(n)&&n>=0?r(n):null};
+const p2=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const nice=s=>s.split('-').reverse().join('.');
+let S={months:{},cats:CATS},D={},day=iso(new Date()),cur=day.slice(0,7),ref=null,chain=Promise.resolve(),KEY='budget-v1',pick=CATS[0],tk='EUR',CK={};
+const V=()=>S.view||'EUR',P=()=>S.per||'month';
+const rate=k=>k==='UAH'?1:(S.rt||NBU)[k];
+const conv=(a,f,t)=>f===t?a:a*rate(f)/rate(t);
+const fmt=(x,k)=>r(x).toLocaleString('uk-UA',{maximumFractionDigits:2})+' '+SYM[k];
+const show=x=>fmt(x,V());
+const sum=(a,to=V())=>r(a.reduce((s,x)=>s+conv(x.a,x.k||'EUR',to),0));
+function toast(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',3500)}
+function M(){if(S.months[cur])return S.months[cur];if(!D[cur]){const p=Object.keys(S.months).filter(k=>k<cur).sort().pop(),o=S.months[p];
+D[cur]={inc:o?o.inc.map(i=>({...i})):[{n:'Основний дохід',a:0}],lim:o?{...o.lim}:{},lk:o?{...o.lk}:{},tx:[]}}return D[cur]}
+const lk=c=>(M().lk||{})[c]||'EUR';
+const all=()=>Object.entries(S.months).flatMap(([mk,m])=>m.tx.map((t,i)=>{const [d,mm]=String(t.d||'').split('.');return{...t,mk,i,iso:t.iso||mk+'-'+(mm===mk.slice(5)?d:'01')}}));
+const isOut=t=>SAVE.includes(t.c)&&t.o==='out';
+const bal=(c,to,upTo='9999')=>{const a=all().filter(t=>t.c===c&&t.iso<=upTo);return r(sum(a.filter(t=>!isOut(t)),to)-sum(a.filter(isOut),to))};
+const used=(c,to=lk(c))=>sum(M().tx.filter(t=>t.c===c&&!isOut(t)),to);
+const total=()=>sum(M().inc),alloc=skip=>r(S.cats.reduce((s,c)=>s+(c===skip?0:conv(M().lim[c]||0,lk(c),V())),0));
+function range(){const d=new Date(day+'T12:00'),y=d.getFullYear(),m=d.getMonth(),p=P();
+if(p==='week'){const a=new Date(d);a.setDate(d.getDate()-(d.getDay()+6)%7);const b=new Date(a);b.setDate(a.getDate()+6);return[iso(a),iso(b)]}
+const s=p==='year'?0:p==='quarter'?m-m%3:m,n=p==='year'?12:p==='quarter'?3:1;return[iso(new Date(y,s,1)),iso(new Date(y,s+n,0))]}
+function months(){const [a,b]=range();if(P()==='week'||P()==='month')return[M()];
+const ks=new Set([...Object.keys(S.months),cur].filter(k=>k>=a.slice(0,7)&&k<=b.slice(0,7)));return[...ks].map(k=>k===cur?M():S.months[k])}
+const factor=()=>P()==='week'?7/new Date(+cur.slice(0,4),+cur.slice(5),0).getDate():1;
+const plan=c=>r(months().reduce((s,m)=>s+conv(m.lim[c]||0,(m.lk||{})[c]||'EUR',V()),0)*factor());
+function save(){const j=JSON.stringify(S);try{localStorage.setItem(KEY,j)}catch(e){}
+if(ref)chain=chain.then(()=>ref.set({json:j})).catch(()=>{$('#status').textContent='Не вдалося зберегти в хмару. Остання зміна є лише в цьому браузері.'})}
+function done(keep){if(keep&&D[cur])S.months[cur]=D[cur];D={};save();setTimeout(render)}
+const sel=(attr,o,v,label)=>`<select class="k" ${attr} aria-label="${label}">${Object.entries(o).map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+function render(){
+const m=M(),focus=document.activeElement&&document.activeElement.id,[a,b]=range(),per=P(),word=PER[per].toLowerCase();
+const tx=all().filter(t=>t.iso>=a&&t.iso<=b).sort((x,y)=>y.iso.localeCompare(x.iso));
+const exp=S.cats.filter(c=>!SAVE.includes(c)),sav=S.cats.filter(c=>SAVE.includes(c));
+const inc=r(months().reduce((s,x)=>s+sum(x.inc),0)*factor()),pe=r(exp.reduce((s,c)=>s+plan(c),0)),ps=r(sav.reduce((s,c)=>s+plan(c),0));
+const spent=sum(tx.filter(t=>!SAVE.includes(t.c))),dep=sum(tx.filter(t=>SAVE.includes(t.c)&&!isOut(t))),wd=sum(tx.filter(isOut)),free=r(inc-pe-ps);
+let at=0;const col=i=>`hsl(${(i*47+185)%360} 55% 50%)`,base=Math.max(inc,pe+ps)||1,parts=[],leg=[];
+S.cats.forEach((c,i)=>{const v=plan(c);if(!v)return;parts.push(`${col(i)} ${at}% ${at+=v/base*100}%`);leg.push(`<div><i style="background:${col(i)}"></i>${esc(c)}: ${Math.round(v/base*100)}%</div>`)});
+parts.push(`var(--line) ${at}% 100%`);
+const card=c=>{const i=S.cats.indexOf(c),s_=SAVE.includes(c),p=plan(c),mine=tx.filter(t=>t.c===c),u=sum(mine.filter(t=>!isOut(t))),left=r(p-u),out=sum(mine.filter(isOut));
+return`<div class="c ${s_?'s':''}"><div class="row"><strong>${esc(c)}</strong><label class="m">${s_?'Поповнювати щомісяця':'Ліміт на місяць'} <input id="l${i}" data-lim="${i}" value="${m.lim[c]||''}" placeholder="0" inputmode="decimal"></label>${sel(`id="k${i}" data-k="${i}"`,SYM,lk(c),'Валюта')}</div>
+${s_?`<div style="margin-top:8px">Накопичено: <b class="n" style="font-size:19px">${show(bal(c,V(),b))}</b></div><div class="row" style="margin-top:8px"><input id="a${i}" placeholder="Сума" inputmode="decimal" aria-label="Сума поповнення або зняття">${sel(`id="c${i}" data-cur="${i}"`,SYM,CK[c]||lk(c),'Валюта суми')}<button class="p" data-put="${i}">Покласти</button><button data-take="${i}">Зняти</button></div>`:''}<div class="bar"><i style="width:${p?Math.min(100,u/p*100):0}%"></i></div>
+<small class="${left<0&&!s_?'red':'m'}">${s_?`Поповнено ${show(u)} з ${show(p)}, знято ${show(out)}`:`Витрачено ${show(u)} з ${show(p)}, залишок ${show(left)}`}</small></div>`};
+$('#app').innerHTML=`<p class="m">${nice(a)} – ${nice(b)}${per==='week'?'. Дохід і план за тиждень пораховані пропорційно місяцю.':per==='month'?'':'. Дохід і план: заповнені місяці ('+months().length+').'}</p>
+<div class="w">${[['Дохід',inc],['Вільно до розподілу',free],['Витрачено',spent],['Залишок лімітів',r(pe-spent)],['Поповнено накопичення',dep],['Знято з накопичень',wd],['Накопичено всього',r(sav.reduce((s,c)=>s+bal(c,V(),b),0))],['Залишок грошей',r(inc-spent-dep)]].map(([n,v])=>`<div><small>${n}</small><b class="n ${v<0?'red':''}">${show(v)}</b></div>`).join('')}</div>
+<section><h2>Розподіл доходу: ${word}</h2><div class="pie"><div id="donut" style="background:conic-gradient(${parts})"></div><div id="leg">${leg.join('')||'<span class="m">Впишіть ліміти, і тут з’явиться діаграма.</span>'}</div></div></section>
+<section><h2>Доходи за місяць</h2>${m.inc.map((x,i)=>`<div class="row" style="margin-bottom:6px"><input id="in${i}" data-in="${i}" value="${esc(x.n)}" style="flex:1" aria-label="Джерело"><input id="ia${i}" data-ia="${i}" value="${x.a||''}" placeholder="0" inputmode="decimal" style="width:110px" aria-label="Сума">${sel(`id="ik${i}" data-ik="${i}"`,SYM,x.k||'EUR','Валюта')}<button data-del-inc="${i}" aria-label="Прибрати дохід">✕</button></div>`).join('')}<button data-add-inc>Додати дохід</button></section>
+<section><h2>Нова витрата</h2><div class="row">${sel('id="tc" style="flex:1 1 180px"',Object.fromEntries(exp.map(c=>[c,c])),pick,'Стаття')}<input id="ta" placeholder="Сума" inputmode="decimal" style="width:110px">${sel('id="tk"',SYM,tk,'Валюта')}<input type="date" id="td" value="${day}" aria-label="Дата"><input id="tn" placeholder="Нотатка" style="flex:1 1 120px"><button class="p" data-add-tx>Записати</button></div></section>
+<section><h2>Щомісячні витрати</h2>${exp.map(card).join('')}<div class="row"><input id="nc" placeholder="Нова стаття витрат" style="flex:1"><button data-add-cat>Додати статтю</button></div></section>
+<section><h2>Накопичення</h2>${sav.map(card).join('')}</section>
+<section><h2>Записи: ${word}</h2>${tx.map(x=>`<div class="row c"><span style="flex:1">${nice(x.iso)} ${esc(x.c)}${SAVE.includes(x.c)?(isOut(x)?' (зняття)':' (поповнення)'):''} <span class="m">${esc(x.note||'')}</span></span><strong>${fmt(x.a,x.k||'EUR')}</strong><button data-del-tx="${x.mk}:${x.i}" aria-label="Видалити запис">✕</button></div>`).join('')||'<p class="m">Поки що записів немає.</p>'}</section>
+<section><h2>Курс валют</h2><div class="row">${['USD','EUR'].map(k=>`<label>1 ${SYM[k]} = <input id="r${k}" data-r="${k}" value="${rate(k)}" inputmode="decimal" style="width:100px"> ₴</label>`).join('')}</div><p class="m">${S.rt?'Курс від '+esc(S.rt.d)+', змінений вручну.':'Офіційний курс НБУ на '+NBU.d+'.'} Сам не оновлюється.</p></section>`;
+$('#view').value=V();$('#per').value=per;$('#day').value=day;
+if(focus){const e=document.getElementById(focus);if(e)e.focus()}}
+document.addEventListener('change',e=>{const id=e.target.id,d=e.target.dataset,v=e.target.value,m=M();
+if(id==='day'){if(v){day=v;cur=v.slice(0,7);D={};render()}return}
+if(id==='tc'){pick=v;tk=lk(v);render();return}
+if(id==='tk'){tk=v;return}if(d.cur!=null){CK[S.cats[d.cur]]=v;return}
+if(id==='view'){S.view=v;done()}
+else if(id==='per'){S.per=v;done()}
+else if(d.r){const n=num(v);if(!n)toast('Курс має бути більшим за нуль');else S.rt={...(S.rt||NBU),[d.r]:n,d:nice(iso(new Date()))};done()}
+else if(d.in!=null){m.inc[d.in].n=v;done(1)}
+else if(d.ik!=null){m.inc[d.ik].k=v;done(1)}
+else if(d.ia!=null){const n=num(v||0);if(n==null)toast('Введіть суму числом');else m.inc[d.ia].a=n;done(1)}
+else if(d.lim!=null||d.k!=null){const c=S.cats[d.lim??d.k],k=d.k!=null?v:lk(c),old=m.lim[c]||0,n=d.lim!=null?num(v||0):old;
+const max=conv(total()-alloc(c),V(),k),u=used(c,k),grow=conv(n||0,k,V())>conv(old,lk(c),V())+.01;
+if(n==null)toast('Введіть суму числом');
+else if((n||u)&&n<u-.01)toast('Уже записано '+fmt(u,k)+', сума не може бути меншою');
+else if(grow&&n>max+.01)toast('Не вистачає доходу. Максимум для цієї статті: '+fmt(Math.max(0,max),k));
+else{m.lim[c]=n;m.lk={...m.lk,[c]:k}}done(1)}});
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;let m=M();
+if('addInc' in d)m.inc.push({n:'Новий дохід',a:0});
+else if('delInc' in d)m.inc.splice(d.delInc,1);
+else if('delTx' in d){const [mk,i]=d.delTx.split(':'),x=S.months[mk].tx[i];
+if(SAVE.includes(x.c)&&x.o!=='out'&&bal(x.c,x.k||'EUR')<x.a-.01)return toast('Ці гроші вже зняті. Спершу видаліть зняття');
+S.months[mk].tx.splice(i,1);return done()}
+else if('addCat' in d){const n=$('#nc').value.trim();if(!n||S.cats.includes(n))return toast('Впишіть нову унікальну назву');S.cats=[...S.cats,n];return done()}
+else if('addTx' in d||'put' in d||'take' in d){const i=d.put??d.take,card=i!=null,c=card?S.cats[i]:$('#tc').value,a=num($(card?'#a'+i:'#ta').value),k=$(card?'#c'+i:'#tk').value,o='take' in d?'out':'in',when=card?day:$('#td').value,note=card?'':$('#tn').value.trim();
+if(!a)return toast('Введіть суму більше нуля');if(!when)return toast('Виберіть дату');
+const was=[day,cur];day=when;cur=when.slice(0,7);m=M();
+const L=lk(c),left=o==='out'?Math.min(bal(c,L,when),bal(c,L)):r((m.lim[c]||0)-used(c));
+if((o==='out'||!SAVE.includes(c))&&conv(a,k,L)>left+.01){[day,cur]=was;return toast(left>0?(o==='out'?'Накопичено лише ':'Понад ліміт. Залишилось ')+fmt(left,L):o==='out'?'На цю дату нема з чого знімати':'Немає залишку. Спершу задайте суму для статті на той місяць')}
+m.tx.push({c,a,k,o,iso:when,note});toast('Записано: '+fmt(a,k))}
+else return;
+done(1)});
+// ▼▼▼ ВСТАВТЕ СЮДИ НАЛАШТУВАННЯ FIREBASE (замість null) ▼▼▼
+const FIREBASE={
+  apiKey: "AIzaSyBIQRe--0FMp8mdI0uPvfYimiYEuqykHpI",
+  authDomain: "miy-byudzhet.firebaseapp.com",
+  projectId: "miy-byudzhet",
+  storageBucket: "miy-byudzhet.firebasestorage.app",
+  messagingSenderId: "1075739978978",
+  appId: "1:1075739978978:web:e55263a27615300e9142bb"
+};
+// ▲▲▲
+function open_(note){$('#status').textContent=note;render()}
+async function start(){
+let local=null;try{local=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(local)S=local;
+if(!FIREBASE)return open_('Хмару ще не налаштовано: дані зберігаються лише в цьому браузері.');
+try{const u='https://www.gstatic.com/firebasejs/13.5.0/';
+const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(u+'firebase-'+n+'.js')));
+const app=A.initializeApp(FIREBASE),auth=U.getAuth(app),db=F.getFirestore(app);
+U.onAuthStateChanged(auth,async user=>{
+if(!user){ref=null;$('#app').innerHTML='<section><h2>Вхід</h2><div class="row"><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Пароль" autocomplete="current-password"><button class="p" id="go">Увійти</button></div></section>';
+$('#go').onclick=()=>U.signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value).catch(()=>toast('Не вдалося увійти. Перевірте email, пароль та інтернет'));return}
+const d=F.doc(db,'budgets',user.uid),cloud={set:x=>F.setDoc(d,x),get:async()=>{const n=await F.getDocFromServer(d);return{exists:n.exists(),data:()=>n.data()}}};
+try{const n=await cloud.get();if(n.exists)S=JSON.parse(n.data().json);ref=cloud;open_('Дані синхронізуються з вашою хмарою.')}
+catch(e){open_('Хмара недоступна: зміни зберігаються лише тут. Перезавантажте сторінку, перш ніж вносити записи.')}})}
+catch(e){open_('Не вдалося підключити хмару: зміни зберігаються лише в цьому браузері.')}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!ref)return;chain=chain.then(async()=>{const s=await ref.get();if(s.exists){S=JSON.parse(s.data().json);D={};render()}}).catch(()=>{$('#status').textContent='Не вдалося оновити дані. Перезавантажте сторінку перед новим записом.'})});
+start();
+</script></body></html>
